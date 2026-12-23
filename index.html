@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Drift en ligne</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1020; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:#fff; touch-action:none; overscroll-behavior:none; }
+  #game { position:fixed; inset:0; display:block; }
+  .hidden { display:none !important; }
+
+  /* ---------- Écran de démarrage ---------- */
+  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+          background:radial-gradient(120% 120% at 50% 0%, #1c2a52 0%, #0b1020 65%); z-index:30;
+          padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  .panel { width:min(420px,100%); max-height:100%; overflow-y:auto; background:rgba(13,20,42,.92);
+           border:1px solid rgba(255,255,255,.14); border-radius:20px; padding:22px 20px; text-align:center;
+           box-shadow:0 18px 50px rgba(0,0,0,.55); }
+  .panel h1 { font-size:34px; letter-spacing:.5px; margin-bottom:2px; }
+  .panel h1 .o { color:#ff8c1a; }
+  .panel .sub { color:#aebadd; font-size:14px; margin-bottom:16px; }
+  .panel label { display:block; text-align:left; font-size:13px; color:#aebadd; margin:12px 2px 5px; }
+  .panel input { width:100%; font-size:18px; padding:13px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.25);
+                 background:#0e1730; color:#fff; outline:none; }
+  .panel input:focus { border-color:#ff8c1a; }
+  #codeInput { text-transform:uppercase; letter-spacing:4px; text-align:center; font-weight:700; }
+  .btn { display:block; width:100%; font-size:18px; font-weight:800; padding:15px; margin-top:12px;
+         border:none; border-radius:14px; cursor:pointer; color:#fff; background:#2a3a6e; }
+  .btn:active { transform:scale(.98); }
+  .btn.primary { background:linear-gradient(180deg,#ffa02e,#ff7a00); color:#231200; }
+  .btn:disabled { opacity:.55; }
+  .sep { display:flex; align-items:center; gap:10px; color:#7f8db3; font-size:13px; margin:16px 0 2px; }
+  .sep::before,.sep::after { content:""; flex:1; height:1px; background:rgba(255,255,255,.18); }
+  #menuMsg { min-height:20px; font-size:14px; color:#ffd28a; margin-top:12px; }
+  .hint { font-size:12.5px; color:#7f8db3; margin-top:10px; line-height:1.45; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:20;
+         padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+  #topbar { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .card { background:rgba(10,16,34,.72); border:1px solid rgba(255,255,255,.14); border-radius:14px; padding:8px 12px; backdrop-filter:blur(4px); }
+  #scoreCard { min-width:128px; }
+  #scoreVal { font-size:26px; font-weight:900; line-height:1; }
+  #comboVal { font-size:15px; font-weight:800; color:#ffb020; min-height:18px; }
+  #speedVal { font-size:13px; color:#aebadd; }
+  #roomCard { text-align:center; pointer-events:auto; cursor:pointer; }
+  #roomCode { font-size:22px; font-weight:900; letter-spacing:3px; color:#ffb020; }
+  #roomLbl { font-size:11px; color:#aebadd; }
+  #board { min-width:128px; max-width:180px; }
+  #board h3 { font-size:12px; color:#aebadd; margin-bottom:4px; letter-spacing:.5px; }
+  #board ol { list-style:none; font-size:13.5px; }
+  #board li { display:flex; justify-content:space-between; gap:8px; padding:1.5px 0; white-space:nowrap; }
+  #board li.me { color:#ffb020; font-weight:800; }
+  #board .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+  #minimap { position:absolute; right:calc(10px + env(safe-area-inset-right)); top:calc(118px + env(safe-area-inset-top));
+             width:118px; height:82px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:rgba(10,16,34,.6); }
+  #toast { position:absolute; left:50%; top:calc(14px + env(safe-area-inset-top)); transform:translateX(-50%);
+           background:rgba(10,16,34,.85); border:1px solid rgba(255,255,255,.2); border-radius:999px;
+           padding:8px 16px; font-size:14px; font-weight:700; opacity:0; transition:opacity .3s; max-width:92vw; text-align:center; }
+  #toast.show { opacity:1; }
+  #soundBtn { position:absolute; left:calc(10px + env(safe-area-inset-left)); top:calc(118px + env(safe-area-inset-top));
+              pointer-events:auto; width:44px; height:44px; border-radius:12px; border:1px solid rgba(255,255,255,.2);
+              background:rgba(10,16,34,.72); color:#fff; font-size:20px; cursor:pointer; }
+
+  /* ---------- Commandes tactiles ---------- */
+  #controls { position:fixed; left:0; right:0; bottom:0; z-index:25; display:flex; justify-content:space-between; align-items:flex-end;
+              padding:0 calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+              pointer-events:none; }
+  .cluster { display:flex; gap:12px; align-items:flex-end; }
+  .pad { pointer-events:auto; width:78px; height:78px; border-radius:50%; border:2px solid rgba(255,255,255,.35);
+         background:rgba(16,24,48,.62); color:#fff; font-size:30px; font-weight:900; cursor:pointer;
+         display:flex; align-items:center; justify-content:center; user-select:none; -webkit-user-select:none; touch-action:none; }
+  .pad small { font-size:13px; letter-spacing:.5px; }
+  .pad.on { background:rgba(255,140,26,.85); border-color:#ffb020; color:#231200; }
+  .pad.gas { width:92px; height:92px; background:rgba(20,90,40,.62); }
+  .pad.gas.on { background:rgba(46,204,113,.9); color:#062b16; }
+  .pad.drift { background:rgba(110,40,120,.62); }
+  .pad.drift.on { background:rgba(200,80,220,.9); color:#2b0633; }
+  @media (max-width:520px) { /* portrait téléphone : boutons plus compacts, jamais coupés */
+    .cluster { gap:8px; }
+    .pad { width:60px; height:60px; font-size:22px; }
+    .pad small { font-size:11px; }
+    .pad.gas { width:70px; height:70px; }
+    #scoreCard, #board { min-width:104px; }
+    #roomCode { font-size:18px; }
+  }
+  @media (max-height:480px) { /* paysage téléphone */
+    .pad { width:64px; height:64px; font-size:24px; }
+    .pad.gas { width:76px; height:76px; }
+    #minimap { width:96px; height:66px; top:calc(104px + env(safe-area-inset-top)); }
+    #soundBtn { top:calc(104px + env(safe-area-inset-top)); }
+    .panel h1 { font-size:27px; }
+    .panel { padding:14px 18px; }
+    .btn { padding:12px; margin-top:9px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="card" id="scoreCard">
+      <div id="scoreVal">0</div>
+      <div id="comboVal"></div>
+      <div id="speedVal">0 km/h</div>
+    </div>
+    <div class="card hidden" id="roomCard" title="Toucher pour copier le code">
+      <div id="roomLbl">CODE DE LA PARTIE</div>
+      <div id="roomCode">-----</div>
+    </div>
+    <div class="card" id="board"><h3>🏆 CLASSEMENT</h3><ol id="boardList"></ol></div>
+  </div>
+  <canvas id="minimap" width="236" height="164"></canvas>
+  <button id="soundBtn" aria-label="Son">🔊</button>
+  <div id="toast"></div>
+</div>
+
+<div id="controls" class="hidden">
+  <div class="cluster">
+    <button class="pad" id="btnLeft" aria-label="Gauche">◀</button>
+    <button class="pad" id="btnRight" aria-label="Droite">▶</button>
+  </div>
+  <div class="cluster">
+    <button class="pad drift" id="btnDrift"><small>DRIFT</small></button>
+    <button class="pad" id="btnBrake"><small>FREIN</small></button>
+    <button class="pad gas" id="btnGas"><small>GAZ</small></button>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="panel">
+    <h1>🏎️ Drift <span class="o">en ligne</span></h1>
+    <div class="sub">Grande map, que du drift, avec tes amis.</div>
+    <label for="nameInput">Ton pseudo</label>
+    <input id="nameInput" maxlength="14" placeholder="Ex : Mouad" autocomplete="off">
+    <button class="btn primary" id="createBtn">Créer une partie</button>
+    <div class="sep">ou rejoindre un ami</div>
+    <label for="codeInput">Code de la partie</label>
+    <input id="codeInput" maxlength="5" placeholder="ABC12" autocomplete="off" autocapitalize="characters">
+    <button class="btn" id="joinBtn">Rejoindre</button>
+    <button class="btn" id="soloBtn">Jouer tout seul</button>
+    <div id="menuMsg"></div>
+    <div class="hint">L'hôte crée la partie et partage le code. Tout le monde doit garder la page ouverte pendant la partie. Aucun compte nécessaire.</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/* CDN de secours si le premier ne répond pas */
+if (typeof Peer === "undefined") {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
+}
+if (typeof Peer === "undefined") {
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"><\/script>');
+}
+</script>
+<script>
+"use strict";
+/* ================= Constantes ================= */
+const MAP_W = 5200, MAP_H = 3600;
+const COLORS = ["#ff8c1a","#2ecc71","#3498db","#e74c3c","#f1c40f","#9b59b6","#1abc9c","#fd79a8"];
+const PEER_PREFIX = "drift-en-ligne-mouad-";
+const $ = id => document.getElementById(id);
+
+const canvas = $("game"), ctx = canvas.getContext("2d");
+let VW = 0, VH = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  VW = window.innerWidth; VH = window.innerHeight;
+  canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+  canvas.style.width = VW + "px"; canvas.style.height = VH + "px";
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", () => setTimeout(resize, 60));
+resize();
+
+/* Décor fixe de la map (anneaux de drift, plots) */
+const rings = [];
+(function(){ let s = 42; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) rings.push({ x: 350 + rnd() * (MAP_W - 700), y: 350 + rnd() * (MAP_H - 700), r: 130 + rnd() * 230 });
+})();
+
+/* ================= État du jeu ================= */
+const me = { id:"me", name:"Joueur", color:COLORS[0], x:MAP_W/2, y:MAP_H/2, vx:0, vy:0, angle:-Math.PI/2,
+             score:0, combo:1, comboTimer:0, chain:0, drifting:false, speed:0 };
+let remotes = new Map();          // id -> {name,color,x,y,angle,score,combo,drifting,tx,ty,tangle,last}
+let mode = "menu";                // menu | solo | host | guest
+let roomCode = "";
+let started = false;
+
+const input = { left:false, right:false, gas:false, brake:false, drift:false };
+
+/* ================= Audio (optionnel, simple) ================= */
+let audio = null, engineOsc = null, engineGain = null, soundOn = true;
+function initAudio() {
+  if (audio || !soundOn) return;
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    engineOsc = audio.createOscillator(); engineOsc.type = "sawtooth";
+    const f = audio.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700;
+    engineGain = audio.createGain(); engineGain.gain.value = 0;
+    engineOsc.connect(f); f.connect(engineGain); engineGain.connect(audio.destination);
+    engineOsc.start();
+  } catch (e) { audio = null; }
+}
+$("soundBtn").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+  if (soundOn) initAudio(); else if (engineGain) engineGain.gain.value = 0;
+});
+
+/* ================= Physique / drift ================= */
+const smoke = [], marks = [];
+function step(dt) {
+  const fwdX = Math.cos(me.angle), fwdY = Math.sin(me.angle);
+  let vf = me.vx * fwdX + me.vy * fwdY;                 // vitesse avant
+  let vl = -me.vx * fwdY + me.vy * fwdX;                // vitesse latérale
+  const steer = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+  const speedAbs = Math.hypot(me.vx, me.vy);
+
+  if (input.gas) vf += 620 * dt;
+  if (input.brake) vf -= (vf > 10 ? 900 : 380) * dt;
+  vf -= vf * 0.35 * dt;                                  // traînée
+  vf = Math.max(-260, Math.min(880, vf));
+
+  const grip = input.drift ? 1.1 : 7.5;                  // peu d'adhérence en drift
+  vl -= vl * Math.min(1, grip * dt);
+
+  const turnBase = input.drift ? 2.9 : 2.1;
+  const turnAuthority = Math.min(1, Math.abs(vf) / 180) * (vf < 0 ? -1 : 1);
+  me.angle += steer * turnBase * turnAuthority * dt;
+  if (input.drift && steer !== 0) vl += steer * 260 * dt;
+
+  me.vx = fwdX * vf - fwdY * vl;
+  me.vy = fwdY * vf + fwdX * vl;
+  me.x += me.vx * dt; me.y += me.vy * dt;
+  me.x = Math.max(60, Math.min(MAP_W - 60, me.x));
+  me.y = Math.max(60, Math.min(MAP_H - 60, me.y));
+  me.speed = speedAbs;
+
+  /* Détection de drift : glissement latéral + vitesse */
+  const slip = Math.abs(vl);
+  me.drifting = slip > 130 && speedAbs > 240;
+  if (me.drifting) {
+    me.chain += dt;
+    me.combo = Math.min(5, 1 + Math.floor(me.chain / 2.2));
+    me.comboTimer = 1.6;
+    me.score += Math.round(slip * 0.055 * me.combo * dt * 10);
+    if (Math.random() < 0.75) smoke.push({ x:me.x - fwdX*26, y:me.y - fwdY*26, r:8+Math.random()*10, a:.5, vx:-me.vx*.12+(Math.random()-.5)*40, vy:-me.vy*.12+(Math.random()-.5)*40 });
+    marks.push({ x:me.x - fwdX*24 - fwdY*13, y:me.y - fwdY*24 + fwdX*13, a:.55 });
+    marks.push({ x:me.x - fwdX*24 + fwdY*13, y:me.y - fwdY*24 - fwdX*13, a:.55 });
+  } else {
+    if (me.comboTimer > 0) { me.comboTimer -= dt; if (me.comboTimer <= 0) { me.chain = 0; me.combo = 1; } }
+  }
+  if (marks.length > 2600) marks.splice(0, marks.length - 2600);
+  for (let i = smoke.length - 1; i >= 0; i--) { const p = smoke[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.r += 26 * dt; p.a -= .55 * dt;
+    if (p.a <= 0) smoke.splice(i, 1); }
+
+  if (audio && engineGain && soundOn) {
+    engineOsc.frequency.value = 55 + Math.abs(vf) * 0.22 + (input.gas ? 25 : 0);
+    engineGain.gain.value = started ? 0.028 + Math.min(.05, speedAbs / 14000) : 0;
+  }
+}
+
+/* ================= Rendu ================= */
+function drawCar(x, y, angle, color, name, score, isMe, drifting) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  ctx.fillStyle = "rgba(0,0,0,.35)"; roundRect(-27, -13, 56, 30, 9); ctx.fill();
+  ctx.fillStyle = "#151515";
+  [[-19,-17],[13,-17],[-19,11],[13,11]].forEach(w => { roundRect(w[0], w[1], 13, 7, 3); ctx.fill(); });
+  ctx.fillStyle = color; roundRect(-28, -15, 56, 30, 10); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.85)"; roundRect(14, -12, 10, 24, 4); ctx.fill();      // avant
+  ctx.fillStyle = "#16213f"; roundRect(-10, -11, 20, 22, 6); ctx.fill();                     // habitacle
+  ctx.fillStyle = "rgba(140,200,255,.75)"; roundRect(4, -9, 6, 18, 3); ctx.fill();           // pare-brise
+  ctx.fillStyle = "#fff"; roundRect(-28, -4, 22, 8, 3); ctx.fill();                          // bande centrale
+  ctx.restore();
+  if (name) {
+    ctx.font = "700 15px system-ui,sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    const label = name + (isMe ? " (toi)" : "") + " · " + score;
+    const w = ctx.measureText(label).width + 16;
+    roundRect(x - w/2, y - 58, w, 23, 11); ctx.fill();
+    ctx.fillStyle = isMe ? "#ffb020" : "#fff";
+    ctx.fillText(label, x, y - 41);
+    if (drifting) { ctx.fillStyle = "#ff8c1a"; ctx.font = "900 14px system-ui"; ctx.fillText("💨 DRIFT", x, y + 46); }
+  }
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function render() {
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle = "#101a33"; ctx.fillRect(0,0,VW,VH);
+  const camX = Math.max(0, Math.min(MAP_W - VW, me.x - VW/2));
+  const camY = Math.max(0, Math.min(MAP_H - VH, me.y - VH/2));
+  const ox = VW >= MAP_W ? (VW-MAP_W)/2 : -camX, oy = VH >= MAP_H ? (VH-MAP_H)/2 : -camY;
+  ctx.save(); ctx.translate(ox, oy);
+
+  /* Sol */
+  ctx.fillStyle = "#1a2748"; ctx.fillRect(0,0,MAP_W,MAP_H);
+  ctx.strokeStyle = "rgba(255,255,255,.05)"; ctx.lineWidth = 2;
+  const gs = 260;
+  ctx.beginPath();
+  for (let x = Math.floor(-ox/gs)*gs; x < -ox+VW+gs; x += gs) { ctx.moveTo(x, Math.max(0,-oy)); ctx.lineTo(x, Math.min(MAP_H,-oy+VH)); }
+  for (let y = Math.floor(-oy/gs)*gs; y < -oy+VH+gs; y += gs) { ctx.moveTo(Math.max(0,-ox), y); ctx.lineTo(Math.min(MAP_W,-ox+VW), y); }
+  ctx.stroke();
+  /* Anneaux de drift */
+  for (const r of rings) {
+    if (r.x + r.r < -ox || r.x - r.r > -ox+VW || r.y + r.r < -oy || r.y - r.r > -oy+VH) continue;
+    ctx.strokeStyle = "rgba(255,176,32,.35)"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r - 26, 0, Math.PI*2); ctx.stroke();
+  }
+  /* Bordures */
+  ctx.strokeStyle = "#ff8c1a"; ctx.lineWidth = 14; ctx.strokeRect(7,7,MAP_W-14,MAP_H-14);
+  /* Traces de pneus */
+  ctx.fillStyle = "#0a0f20";
+  for (const m of marks) { if (m.x < -ox-20 || m.x > -ox+VW+20 || m.y < -oy-20 || m.y > -oy+VH+20) continue;
+    ctx.globalAlpha = m.a; ctx.beginPath(); ctx.arc(m.x, m.y, 5, 0, Math.PI*2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  /* Fumée */
+  for (const p of smoke) { ctx.globalAlpha = Math.max(0,p.a); ctx.fillStyle = "#cfd8ee";
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  /* Autres joueurs puis moi */
+  for (const r of remotes.values()) drawCar(r.x, r.y, r.angle, r.color, r.name, r.score, false, r.drifting);
+  drawCar(me.x, me.y, me.angle, me.color, me.name, me.score, true, me.drifting);
+  ctx.restore();
+  drawMinimap();
+}
+function drawMinimap() {
+  const c = $("minimap"), g = c.getContext("2d");
+  g.clearRect(0,0,c.width,c.height);
+  g.fillStyle = "rgba(26,39,72,.9)"; g.fillRect(0,0,c.width,c.height);
+  g.strokeStyle = "rgba(255,140,26,.8)"; g.lineWidth = 3; g.strokeRect(2,2,c.width-4,c.height-4);
+  const px = x => x / MAP_W * c.width, py = y => y / MAP_H * c.height;
+  for (const r of remotes.values()) { g.fillStyle = r.color; g.beginPath(); g.arc(px(r.x), py(r.y), 6, 0, Math.PI*2); g.fill(); }
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(px(me.x), py(me.y), 7, 0, Math.PI*2); g.fill();
+  g.fillStyle = me.color; g.beginPath(); g.arc(px(me.x), py(me.y), 4.5, 0, Math.PI*2); g.fill();
+}
+
+/* ================= HUD / classement ================= */
+let toastTimer = null;
+function toast(msg, ms) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms || 3500);
+}
+function updateHUD() {
+  $("scoreVal").textContent = me.score.toLocaleString("fr-FR");
+  $("comboVal").textContent = me.drifting || me.combo > 1 ? "🔥 Combo ×" + me.combo : "";
+  $("speedVal").textContent = Math.round(me.speed * 0.36) + " km/h";
+  const all = [{ name:me.name, color:me.color, score:me.score, me:true }];
+  for (const r of remotes.values()) all.push({ name:r.name, color:r.color, score:r.score, me:false });
+  all.sort((a,b) => b.score - a.score);
+  $("boardList").innerHTML = all.slice(0,8).map(p =>
+    `<li class="${p.me ? "me" : ""}"><span><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span><b>${p.score}</b></li>`).join("");
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ================= Boucle ================= */
+let lastT = performance.now(), hudTick = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (!started) return;
+  step(dt);
+  /* Interpolation des voitures distantes */
+  for (const r of remotes.values()) {
+    r.x += (r.tx - r.x) * Math.min(1, dt * 10);
+    r.y += (r.ty - r.y) * Math.min(1, dt * 10);
+    let da = r.tangle - r.angle;
+    while (da > Math.PI) da -= Math.PI*2; while (da < -Math.PI) da += Math.PI*2;
+    r.angle += da * Math.min(1, dt * 10);
+  }
+  render();
+  if (++hudTick % 6 === 0) updateHUD();
+}
+requestAnimationFrame(loop);
+
+/* ================= Commandes ================= */
+function bindPad(id, key) {
+  const el = $(id);
+  const on = e => { e.preventDefault(); input[key] = true; el.classList.add("on"); };
+  const off = e => { e.preventDefault(); input[key] = false; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", on);
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointercancel", off);
+  el.addEventListener("pointerleave", off);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+bindPad("btnLeft","left"); bindPad("btnRight","right");
+bindPad("btnGas","gas"); bindPad("btnBrake","brake"); bindPad("btnDrift","drift");
+const KEYMAP = { ArrowLeft:"left", KeyA:"left", ArrowRight:"right", KeyD:"right",
+                 ArrowUp:"gas", KeyW:"gas", KeyZ:"gas", ArrowDown:"brake", KeyS:"brake", Space:"drift" };
+window.addEventListener("keydown", e => { const k = KEYMAP[e.code]; if (k && started) { input[k] = true; e.preventDefault(); } });
+window.addEventListener("keyup",   e => { const k = KEYMAP[e.code]; if (k) input[k] = false; });
+
+/* ================= Démarrage / modes ================= */
+function getName() {
+  const n = $("nameInput").value.trim().slice(0,14);
+  return n || "Joueur";
+}
+function menuMsg(m) { $("menuMsg").textContent = m; }
+function setBusy(b) { ["createBtn","joinBtn","soloBtn"].forEach(id => $(id).disabled = b); }
+function startGame(m, code) {
+  mode = m; roomCode = code || "";
+  me.name = getName();
+  started = true;
+  $("menu").classList.add("hidden");
+  $("hud").classList.remove("hidden");
+  $("controls").classList.remove("hidden");
+  if (code) { $("roomCard").classList.remove("hidden"); $("roomCode").textContent = code; }
+  initAudio(); if (audio && audio.resume) audio.resume();
+  updateHUD(); render();
+}
+$("roomCard").addEventListener("click", () => {
+  if (navigator.clipboard && roomCode) navigator.clipboard.writeText(roomCode).then(() => toast("Code copié : " + roomCode));
+});
+
+/* ================= Multijoueur PeerJS ================= */
+let peer = null, hostConn = null;
+const guestConns = new Map();   // côté hôte : peerId -> {conn, name, color}
+let syncTimer = null;
+
+function myState() {
+  return { x:Math.round(me.x), y:Math.round(me.y), angle:+me.angle.toFixed(3),
+           score:me.score, combo:me.combo, drifting:me.drifting };
+}
+function rosterForGuests() {
+  const players = [{ id:"host", name:me.name, color:me.color, ...myState() }];
+  for (const [pid, g] of guestConns) players.push({ id:pid, name:g.name, color:g.color, ...(g.state || {x:MAP_W/2,y:MAP_H/2,angle:0,score:0,combo:1,drifting:false}) });
+  return players;
+}
+function applyRoster(players, myId) {
+  const seen = new Set();
+  for (const p of players) {
+    if (p.id === myId) continue;
+    seen.add(p.id);
+    let r = remotes.get(p.id);
+    if (!r) { r = { name:p.name, color:p.color, x:p.x, y:p.y, angle:p.angle, tx:p.x, ty:p.y, tangle:p.angle, score:p.score||0, drifting:false };
+              remotes.set(p.id, r); toast("🚗 " + p.name + " est dans la partie"); }
+    r.name = p.name; r.color = p.color; r.tx = p.x; r.ty = p.y; r.tangle = p.angle;
+    r.score = p.score || 0; r.drifting = !!p.drifting;
+  }
+  for (const id of [...remotes.keys()]) if (!seen.has(id)) { toast("👋 " + remotes.get(id).name + " a quitté"); remotes.delete(id); }
+}
+function peerAvailable() { return typeof Peer !== "undefined"; }
+function randomCode() {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let c = "";
+  for (let i = 0; i < 5; i++) c += chars[Math.floor(Math.random() * chars.length)];
+  return c;
+}
+function fallbackSolo(why) {
+  setBusy(false);
+  startGame("solo", "");
+  toast(why + " Tu joues en solo pour l'instant.", 6000);
+}
+
+/* --- Hôte --- */
+function createRoom() {
+  if (!peerAvailable()) { fallbackSolo("Le mode en ligne n'a pas pu se charger."); return; }
+  setBusy(true); menuMsg("Création de la partie…");
+  const code = randomCode();
+  peer = new Peer(PEER_PREFIX + code.toLowerCase(), { debug: 0 });
+  const timeout = setTimeout(() => { if (!started) { try{peer.destroy();}catch(e){} fallbackSolo("La connexion en ligne prend trop de temps."); } }, 9000);
+  peer.on("open", () => {
+    clearTimeout(timeout);
+    me.color = COLORS[0];
+    startGame("host", code);
+    toast("Partie créée ! Partage le code " + code + " à tes amis.", 6000);
+    syncTimer = setInterval(() => {
+      const msg = { t:"roster", players: rosterForGuests() };
+      for (const g of guestConns.values()) if (g.conn.open) g.conn.send(msg);
+      applyRoster(rosterForGuests(), "host");
+    }, 66);
+  });
+  peer.on("connection", conn => {
+    conn.on("data", d => {
+      if (!d || typeof d !== "object") return;
+      if (d.t === "hello") {
+        const idx = guestConns.size + 1;
+        const color = COLORS[idx % COLORS.length];
+        guestConns.set(conn.peer, { conn, name:String(d.name||"Joueur").slice(0,14), color, state:null });
+        conn.send({ t:"welcome", id:conn.peer, color, hostName:me.name,
+                    spawn:{ x:MAP_W/2 + [220,-220,440,-440,220,-220,0][idx % 7], y:MAP_H/2 + [0,0,220,220,-220,-220,440][idx % 7] } });
+        toast("🚗 " + String(d.name||"Un joueur") + " a rejoint la partie !");
+      } else if (d.t === "state") {
+        const g = guestConns.get(conn.peer); if (g) g.state = d.s;
+      }
+    });
+    conn.on("close", () => guestConns.delete(conn.peer));
+    conn.on("error", () => guestConns.delete(conn.peer));
+  });
+  peer.on("error", err => {
+    clearTimeout(timeout);
+    if (!started) fallbackSolo(err && err.type === "unavailable-id" ? "Ce code était déjà pris." : "Le mode en ligne a échoué.");
+    else toast("⚠️ Problème de connexion en ligne, tu continues en solo.", 5000);
+  });
+}
+
+/* --- Invité --- */
+function joinRoom() {
+  const code = $("codeInput").value.trim().toUpperCase();
+  if (code.length !== 5) { menuMsg("Entre le code de 5 caractères de ton ami."); return; }
+  if (!peerAvailable()) { fallbackSolo("Le mode en ligne n'a pas pu se charger."); return; }
+  setBusy(true); menuMsg("Connexion à la partie " + code + "…");
+  peer = new Peer({ debug: 0 });
+  let welcomed = false;
+  const timeout = setTimeout(() => { if (!welcomed) { try{peer.destroy();}catch(e){} fallbackSolo("Partie introuvable ou hôte hors ligne."); } }, 10000);
+  peer.on("open", () => {
+    hostConn = peer.connect(PEER_PREFIX + code.toLowerCase(), { reliable: true });
+    hostConn.on("open", () => hostConn.send({ t:"hello", name:getName() }));
+    hostConn.on("data", d => {
+      if (!d || typeof d !== "object") return;
+      if (d.t === "welcome") {
+        welcomed = true; clearTimeout(timeout);
+        me.color = d.color || COLORS[1];
+        if (d.spawn) { me.x = d.spawn.x; me.y = d.spawn.y; }
+        startGame("guest", code);
+        toast("Connecté à la partie de " + (d.hostName || "ton ami") + " !", 5000);
+        syncTimer = setInterval(() => { if (hostConn && hostConn.open) hostConn.send({ t:"state", s:myState() }); }, 66);
+      } else if (d.t === "roster" && welcomed) {
+        applyRoster(d.players, peer.id);
+      }
+    });
+    hostConn.on("close", () => { if (welcomed) { remotes.clear(); toast("⚠️ L'hôte a quitté la partie, tu continues en solo.", 6000); } });
+    hostConn.on("error", () => { if (!welcomed) { clearTimeout(timeout); fallbackSolo("Impossible de rejoindre cette partie."); } });
+  });
+  peer.on("error", err => {
+    if (!welcomed) { clearTimeout(timeout);
+      fallbackSolo(err && err.type === "peer-unavailable" ? "Partie introuvable, vérifie le code." : "Le mode en ligne a échoué."); }
+  });
+}
+
+$("createBtn").addEventListener("click", createRoom);
+$("joinBtn").addEventListener("click", joinRoom);
+$("soloBtn").addEventListener("click", () => startGame("solo", ""));
+$("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") createRoom(); });
+$("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") joinRoom(); });
+
+/* Point d'accès pour les tests automatisés */
+window.__game = { me, remotes, input, get mode(){return mode;}, get started(){return started;},
+                  get code(){return roomCode;}, get players(){return remotes.size + 1;} };
+</script>
+</body>
+</html>
